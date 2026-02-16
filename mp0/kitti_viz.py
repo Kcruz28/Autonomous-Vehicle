@@ -35,10 +35,39 @@ def project_point_cloud_to_image(points: np.ndarray, T_cam_velo: np.ndarray, K_c
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
     # TODO(student): implement projection.
+    cam_velo = to_4x4(T_cam_velo)
+    R = cam_velo[:3, :3]
+    t = cam_velo[:3, 3]
+    T_cam_velo = np.eye(4, dtype=np.float32)
+    T_cam_velo[:3, :3] = R
+    T_cam_velo[:3, 3] = t.flatten()
 
+    camera_points = (T_cam_velo @ points.T).T
+    print(f"Camera points shape: {camera_points.shape}")
+    mask = camera_points[:, 2] > 0.1 # Using 0.1m to be safe
+    camera_points = camera_points[mask]
+
+    proj = K_cam @ camera_points[:, :3].T
+    print(f"Projection shape: {proj.shape}")
+    print(f"Projection sample: {proj}")
+    u = proj[0, :] / proj[2, :]
+    v = proj[1, :] / proj[2, :]
+
+    proj = np.column_stack((u, v))
+    
+    # 2. The depth values (N,)
+    z = camera_points[:, 2]
+    
+    # 3. A boolean mask (N,) 
+    # Since you already filtered camera_points, all points here are valid
+    valid = np.ones(len(proj), dtype=bool)
+
+    return proj.astype(np.float32), z.astype(np.float32), valid
+    
+    
     # Placeholder to keep the script runnable.
-    n = points.shape[0]
-    return np.zeros((0, 2), dtype=np.float32), np.zeros((0,), dtype=np.float32), np.zeros((n,), dtype=bool)
+    # n = points.shape[0]
+    # return np.zeros((0, 2), dtype=np.float32), np.zeros((0,), dtype=np.float32), np.zeros((n,), dtype=bool)
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
@@ -59,7 +88,18 @@ def build_blueprint() -> bp.Blueprint:
     )
     cam2 = bp.Spatial2DView(origin="world/cam2", contents="$origin/image", name="cam2")
     cam3 = bp.Spatial2DView(origin="world/cam3", contents="$origin/image", name="cam3")
-    layout = bp.Horizontal(view_3d, bp.Vertical(cam2, cam3, row_shares=[1, 1]), column_shares=[3, 1])
+    gps_view = bp.TimeSeriesView(
+        origin="world/oxts", 
+        name="GPS/IMU Data"
+    )
+
+    # layout = bp.Horizontal(view_3d, bp.Vertical(cam2, cam3, row_shares=[1, 1]), column_shares=[3, 1])
+    layout = bp.Horizontal(
+        view_3d, 
+        bp.Vertical(cam2, cam3, name="Overlays"),
+        bp.Vertical(gps_view, name="System Info"),
+        column_shares=[3, 1, 1] # Adjusts the 'Large 3D view' vs panels ratio
+    )
     return bp.Blueprint(layout)
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
@@ -79,8 +119,13 @@ def transform_box_to_cam0(
     # transform into cam0 rectified world
 
     # Edit `center_cam0` and `R_box_cam0` to the correct values
-    center_cam0 = center_velo
-    R_box_cam0 = R_box_velo
+    T_cam0_velo = to_4x4(T_cam0_velo)
+    R = T_cam0_velo[:3, :3]
+    t = T_cam0_velo[:3, 3]
+
+    center_cam0 = (R @ center_velo) + t
+    R_box_cam0 = R @ R_box_velo
+    
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
     return center_cam0, R_box_cam0
@@ -95,7 +140,10 @@ def transform_lidar_to_cam0(pts_velo: np.ndarray, T_cam0_velo: np.ndarray) -> np
     # TODO(student): Transform lidar into world (cam0) coordinates and colorize.
 
     # Placeholder to keep the script runnable.
-    pts_cam0 = pts_velo
+    T_cam0_velo = to_4x4(T_cam0_velo)
+    R = T_cam0_velo[:3, :3]
+    t = T_cam0_velo[:3, 3] 
+    pts_cam0 = (R @ pts_velo.T).T + t
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
     return pts_cam0[:, :3]
