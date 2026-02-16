@@ -23,11 +23,26 @@ def disparity_to_pointcloud(disp: np.ndarray, K: np.ndarray, baseline: float):
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
     # TODO(student): Implement unprojection from disparity to 3D points in camera frame.
+    fx = K[0, 0]
+    fy = K[1, 1]
+    cx = K[0, 2]
+    cy = K[1, 2]
     
+    valid = disp > 0
+
+    Z = (fx * baseline) / disp[valid]
+
+    u, v = np.meshgrid(np.arange(disp.shape[1]), np.arange(disp.shape[0]))
+    
+    X = ((u[valid] - cx) * Z) / fx
+    Y = ((v[valid] - cy) * Z) / fy
+
+    stereo_pts = np.column_stack((X, Y, Z))
+
     # Placeholder (keeps script runnable):
-    stereo_pts = np.array([[0.0, 0.0, 5.0]], dtype=np.float32)
-    valid = np.zeros_like(disp, dtype=bool)
-    valid[0, 0] = True
+    # stereo_pts = np.array([[0.0, 0.0, 5.0]], dtype=np.float32)
+    # valid = np.zeros_like(disp, dtype=bool)
+    # valid[0, 0] = True
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
     return stereo_pts, valid
