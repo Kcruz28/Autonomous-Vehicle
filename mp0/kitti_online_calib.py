@@ -93,11 +93,21 @@ def icp_align(
     # ======= STUDENT TODO START (edit only inside this block) =======
     # TODO(student): Call Open3D ICP to align source -> target.
 
+    criteria = o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=max_iteration)
+    init_transform = np.eye(4)
+    reg = o3d.pipelines.registration.registration_icp(
+        source, 
+        target, 
+        threshold, 
+        init_transform,
+        o3d.pipelines.registration.TransformationEstimationPointToPoint(),
+        criteria
+    )
+    
     # Placeholder (keeps script runnable):
-    reg = o3d.pipelines.registration.RegistrationResult()
-    reg.transformation = np.eye(4, dtype=np.float32)
-    reg.fitness = 0.0
-    reg.inlier_rmse = 0.0
+    # reg.transformation = np.eye(4, dtype=np.float32)
+    # reg.fitness = 0.0
+    # reg.inlier_rmse = 0.0
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
     return reg
