@@ -63,92 +63,13 @@ def project_point_cloud_to_image(points: np.ndarray, T_cam_velo: np.ndarray, K_c
     valid = np.ones(len(proj), dtype=bool)
 
     return proj.astype(np.float32), z.astype(np.float32), valid
+
     
-    
-    # Placeholder to keep the script runnable.
+    # Placeholder to keep the script runnable.  
     # n = points.shape[0]
     # return np.zeros((0, 2), dtype=np.float32), np.zeros((0,), dtype=np.float32), np.zeros((n,), dtype=bool)
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
-
-
-# def build_blueprint() -> bp.Blueprint:
-#     """
-#     TASK 2 (Student): Add blueprint visualization
-#     Create a layout with a large 3D view, four overlay image views, and right-side
-#     panels for GPS + raw images.
-#     """
-#     # ======= STUDENT TODO START (edit only inside this block) =======
-#     # TODO(student): implement the full layout.
-#     # Placeholder minimal layout to keep the script runnable.
-#     view_3d = bp.Spatial3DView(
-#         origin="world",
-#         contents=["world/velo", "world/tracklets", "world/cam0", "world/cam2", "world/cam3"],
-#         name="3D",
-#     )
-
-#     # cam0 = bp.Spatial2DView(origin="world/cam0", contents="$origin/image", name="cam0)
-#     cam2 = bp.Spatial2DView(origin="world/cam2", contents="$origin/image", name="cam2")
-#     cam3 = bp.Spatial2DView(origin="world/cam3", contents="$origin/image", name="cam3")
-
-
-# # 2. Define the Four Overlay Views (Assign them to variables)
-#     # (1) Cam2 LiDAR Overlay
-#     cam2_lidar = bp.Spatial2DView(
-#         origin="world/cam2", 
-#         contents=["$origin/image", "$origin/velo_proj"], 
-#         name="Cam2 (LiDAR)"
-#     )
-    
-#     # (2) Cam3 LiDAR Overlay
-#     cam3_lidar = bp.Spatial2DView(
-#         origin="world/cam3", 
-#         contents=["$origin/image", "$origin/velo_proj"], 
-#         name="Cam3 (LiDAR)"
-#     )
-    
-#     # (3) Cam2 Bounding Box Overlay
-#     cam2_box = bp.Spatial2DView(
-#         origin="world/cam2", 
-#         contents=["$origin/image", "$origin/tracklets_2d"], 
-#         name="Cam2 (Boxes)"
-#     )
-    
-#     # (4) Cam3 Bounding Box Overlay
-#     cam3_box = bp.Spatial2DView(
-#         origin="world/cam3", 
-#         contents=["$origin/image", "$origin/tracklets_2d"], 
-#         name="Cam3 (Boxes)"
-#     )
-
-
-
-
-#     # layout = bp.Horizontal(view_3d, bp.Vertical(cam2, cam3, row_shares=[1, 1]), column_shares=[3, 1])
-#     # layout = bp.Horizontal(
-#     #     view_3d, 
-#     #     bp.Vertical(cam2, cam3, name="Overlays"),
-#     #     column_shares=[3, 1, 1] # Adjusts the 'Large 3D view' vs panels ratio
-#     # )
-
-#     layout = bp.Horizontal(
-#         view_3d, 
-#         # FIX: Use the 4 specific overlay variables instead of 'cam2' and 'cam3'
-#         bp.Vertical(
-#             cam2_lidar, 
-#             cam3_lidar, 
-#             cam2_box, 
-#             cam3_box, 
-#             name="Overlays"
-#         ),
-#         # You can add the GPS panel back here if you want:
-#         # bp.Vertical(gps_view, name="System Info"),
-#         column_shares=[3, 1] 
-#     )
-#     return bp.Blueprint(layout)
-#     # ======= STUDENT TODO END (do not change code outside this block) =======
-
-
 
 def build_blueprint() -> bp.Blueprint:
     """
@@ -158,46 +79,49 @@ def build_blueprint() -> bp.Blueprint:
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
     
-    # 1. Main 3D View
     view_3d = bp.Spatial3DView(
         origin="world",
-        # Keep this list generous to ensure everything shows up in 3D
         contents=["world/velo", "world/tracklets", "world/cam0", "world/cam2", "world/cam3"],
         name="3D",
     )
 
-    # 2. Define the Four Overlay Views
-    # FIX: Remove 'contents=[...]' so it defaults to showing EVERYTHING at that origin.
-    # This ensures that whatever name the professor used for points/boxes will show up.
-    
-    # (1) Cam2 LiDAR Overlay
     cam2_lidar = bp.Spatial2DView(
-        origin="world/cam2", 
+        origin="world/cam2",
+        contents=["world/cam2/overlay"],
         name="Cam2 (LiDAR)"
     )
-    
-    # (2) Cam3 LiDAR Overlay
     cam3_lidar = bp.Spatial2DView(
-        origin="world/cam3", 
+        origin="world/cam3",
+        contents=["world/cam3/overlay"],
         name="Cam3 (LiDAR)"
     )
-    
-    # (3) Cam2 Bounding Box Overlay
     cam2_box = bp.Spatial2DView(
-        origin="world/cam2", 
+        origin="world/cam2",
+        contents=["world/cam2/boxes_overlay"],
         name="Cam2 (Boxes)"
     )
-    
-    # (4) Cam3 Bounding Box Overlay
     cam3_box = bp.Spatial2DView(
-        origin="world/cam3", 
+        origin="world/cam3",
+        contents=["world/cam3/boxes_overlay"],
         name="Cam3 (Boxes)"
     )
 
+    view_map = bp.MapView(
+        origin="world",
+        contents=["world/gps", "world/gps_history"],
+        name="GPS Map",
+    )
+    cam2_raw = bp.Spatial2DView(
+        origin="world/cam2",
+        contents=["world/cam2/image"],
+        name="Cam2 (Raw)"
+    )
+    cam3_raw = bp.Spatial2DView(
+        origin="world/cam3",
+        contents=["world/cam3/image"],
+        name="Cam3 (Raw)"
+    )
 
-
-    # 4. Construct Layout
-    # FIX: Ensure we use the 4 specific variables we just defined
     layout = bp.Horizontal(
         view_3d, 
         bp.Vertical(
@@ -206,6 +130,12 @@ def build_blueprint() -> bp.Blueprint:
             cam2_box, 
             cam3_box, 
             name="Overlays"
+        ),
+        bp.Vertical(
+            view_map,
+            cam2_raw,
+            cam3_raw,
+            name="Sensors"
         ),
         column_shares=[3, 1, 1] 
     )
