@@ -1,0 +1,23 @@
+{
+  "sequence": "2011_09_26_drive_0005_sync",
+  "frame_start": 0,
+  "frame_end_exclusive": 100,
+  "num_frames": 100,
+  "num_landmarks": 100,
+  "num_motion_edges": 99,
+  "ate_icp_rmse": 0.6786398440826095,
+  "ate_slam_rmse": 0.3442590826386468,
+  "dynamic_ratio_mean": 0.013379777074954113,
+  "sigma_xy": 0.24,
+  "sigma_theta": 0.04,
+  "sigma_d": 0.08,
+  "gn_iters": 50,
+  "gn_damping": 1e-06,
+  "gauss_newton_cost_history": [
+    3715.5592458326632,
+    8.94426731161272,
+    1.4393704361578903,
+    1.4299005824641575,
+    1.4298994469523394
+  ]
+}

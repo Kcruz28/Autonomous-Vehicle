@@ -156,9 +156,15 @@ def solve_graph_slam(
         # 5) Done for you: Assign candidate_state to state and break early if the new cost is similar to the current cost
         # 6) Optional: Add a small step size to dx if needed 
         
-        # placeholder
-        candidate_state = state
-        new_cost = cost + 1.0
+
+        A = J.T @ J
+        b = -J.T @ r
+        
+        A += damping * np.eye(A.shape[0])
+        dx = np.linalg.solve(A, b)
+        candidate_state = state + dx
+        r_candidate, _, _, _ = build_linear_system(problem, candidate_state)
+        new_cost = 0.5 * float(np.sum(r_candidate * r_candidate))
 
         # ======= STUDENT TODO END (do not change code outside this block) =======
         

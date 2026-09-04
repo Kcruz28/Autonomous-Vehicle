@@ -31,8 +31,36 @@ def motion_error_and_jacobians(
     # ======= STUDENT TODO START (edit only inside this block) =======
     # TODO(student): implement the motion error and Jacobians analytically
 
-    # placeholder
-    raise NotImplementedError("Not implemented")
+    # extract poses and measurement
+    x_i, y_i, theta_i = pose_i
+    x_j, y_j, theta_j = pose_j
+    dx_meas, dy_meas, dtheta_meas = T_ji
+    dx_global = x_j - x_i
+    dy_global = y_j - y_i
+    
+    cos_i = np.cos(theta_i)
+    sin_i = np.sin(theta_i)
+    dx_pred = dx_global * cos_i + dy_global * sin_i
+    dy_pred = -dx_global * sin_i + dy_global * cos_i
+    dtheta_pred = normalize_angle(theta_j - theta_i)
+    
+    residual = np.array([
+        dx_pred - dx_meas,
+        dy_pred - dy_meas,
+        normalize_angle(dtheta_pred - dtheta_meas)
+    ], dtype=np.float64)
+    
+    J_i = np.array([
+        [-cos_i, -sin_i, -dx_global * sin_i + dy_global * cos_i],
+        [sin_i, -cos_i, -dx_global * cos_i - dy_global * sin_i],
+        [0.0, 0.0, -1.0]
+    ], dtype=np.float64)
+    
+    J_j = np.array([
+        [cos_i, sin_i, 0.0],
+        [-sin_i, cos_i, 0.0],
+        [0.0, 0.0, 1.0]
+    ], dtype=np.float64)
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
 

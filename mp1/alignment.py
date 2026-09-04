@@ -16,7 +16,7 @@ def world_to_pixel(xy: np.ndarray, map_spec: MapSpec) -> np.ndarray:
     Returns:
         (N, 2) array: Points in pixel coordinates [row, col].
     """
-
+    
     # ======= STUDENT TODO START (edit only inside this block) =======
     # TODO(student): implement world_to_pixel
     # 1) recenter the points by subtracting the x_min and y_max
@@ -28,8 +28,14 @@ def world_to_pixel(xy: np.ndarray, map_spec: MapSpec) -> np.ndarray:
     # 5) make sure to avoid using for loops
 
     # placeholders 
-    cols = np.zeros_like(xy[:, 0], dtype=np.int64)
-    rows = np.zeros_like(xy[:, 1], dtype=np.int64)
+    # cols = np.zeros_like(xy[:, 0], dtype=np.int64)
+    # rows = np.zeros_like(xy[:, 1], dtype=np.int64)
+
+    recentered_cols = xy[:, 0] - map_spec.x_min
+    recentered_rows = map_spec.y_max - xy[:, 1]
+
+    cols = np.floor(recentered_cols / map_spec.resolution).astype(np.int64)
+    rows = np.floor(recentered_rows / map_spec.resolution).astype(np.int64)
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
@@ -64,6 +70,10 @@ def rasterize_topdown(points_world: list[np.ndarray], map_spec: MapSpec) -> dict
         rows = rc[:, 0]
         cols = rc[:, 1]
 
+        valid_mask = (rows >= 0) & (rows < map_spec.height) & (cols >= 0) & (cols < map_spec.width)
+        rows = rows[valid_mask]
+        cols = cols[valid_mask]
+
         # ======= STUDENT TODO END (do not change code outside this block) =======
         
         np.add.at(density, (rows, cols), 1.0)
@@ -87,7 +97,24 @@ def build_accumulated_map(static_points: list[np.ndarray], poses_se2: np.ndarray
     # TODO(student): implement build_accumulated_map
     
     # placeholders
-    world_points = [static_points[0]]
+    # world_points = [static_points[0]]
+
+    world_points = []
+    for pts, pose in zip(static_points, poses_se2):
+        if pts.size == 0:
+            continue
+        x, y, theta = pose
+        cos_theta = np.cos(theta)
+        sin_theta = np.sin(theta)
+        T = np.array([[cos_theta, -sin_theta, x],
+                      [sin_theta,  cos_theta, y],
+                      [0,          0,         1]], dtype=np.float64)
+        num_points = pts.shape[0]
+        homogeneous_pts = np.hstack((pts[:, :2], np.ones((num_points, 1), dtype=np.float64)))
+        # transform points to world coordinates
+        transformed_pts = homogeneous_pts @ T.T
+
+        world_points.append(transformed_pts)
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
 

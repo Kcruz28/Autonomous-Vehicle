@@ -58,9 +58,15 @@ def run_pairwise_icp(
     # ======= STUDENT TODO START (edit only inside this block) =======
     # TODO(student): implement pairwise ICP similar to MP0
     
-    # placeholder
-    result = o3d.pipelines.registration.RegistrationResult()
-    result.transformation = np.eye(4, dtype=np.float32)
+    result = o3d.pipelines.registration.registration_icp(
+        source,
+        target,
+        max_correspondence_distance=max_correspondence_distance,
+        estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(),
+        criteria=o3d.pipelines.registration.ICPConvergenceCriteria(
+            max_iteration=max_iterations
+        ),
+    )
 
     
     # ======= STUDENT TODO END (do not change code outside this block) =======
@@ -99,8 +105,26 @@ def compute_icp_chains(
     # ======= STUDENT TODO START (edit only inside this block) =======
     # TODO(student): implement ICP chaining and motion edges
     
-    # placeholders
     icp_poses = np.zeros((num_frames, 3), dtype=np.float64)
+    for t in range(num_frames - 1):
+        rel_se2 = run_pairwise_icp(
+            static_points[t + 1],  
+            static_points[t],      
+            voxel_size=voxel_size,
+            max_correspondence_distance=max_correspondence_distance,
+            max_iterations=max_iterations,
+        )
+
+        edges.append((t, t + 1, rel_se2[0], rel_se2[1], rel_se2[2]))
+        x_t, y_t, theta_t = icp_poses[t]
+        dx, dy, dtheta = rel_se2
+        cos_theta_t = np.cos(theta_t)
+        sin_theta_t = np.sin(theta_t)
+        x_next = x_t + dx * cos_theta_t - dy * sin_theta_t
+        y_next = y_t + dx * sin_theta_t + dy * cos_theta_t
+        theta_next = theta_t + dtheta
+        
+        icp_poses[t + 1] = np.array([x_next, y_next, theta_next])
 
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
