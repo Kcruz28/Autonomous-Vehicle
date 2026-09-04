@@ -113,11 +113,66 @@ def rasterize_points_to_bev(points: np.ndarray, cfg: BEVConfig) -> np.ndarray:
     #     (count == 0) using the per-cell count mask. Otherwise mean_height
     #     will be non-zero in empty cells due to the z_min offset.
 
-
-    # placeholder
-    c = len(cfg.channels)
     h, w = cfg.grid_size
-    return np.zeros((c, h, w), dtype=np.float32)
+    c = len(cfg.channels)
+
+    rows, cols, valid_xy = metric_to_grid(points[:, 0], points[:, 1], cfg)
+    valid_z = (points[:, 2] >= cfg.z_min) & (points[:, 2] <= cfg.z_max)
+    valid = valid_xy & valid_z
+
+    if not np.any(valid):
+        return np.zeros((c, h, w), dtype=np.float32)
+
+    rows = rows[valid]
+    cols = cols[valid]
+    z = points[valid, 2].astype(np.float32)
+    intensity_vals = points[valid, 3].astype(np.float32)
+
+    flat_idx = rows * w + cols
+    num_cells = h * w
+
+    counts = np.bincount(flat_idx, minlength=num_cells).astype(np.float32)
+    sum_z = np.bincount(flat_idx, weights=z, minlength=num_cells).astype(np.float32)
+    sum_intensity = np.bincount(flat_idx, weights=intensity_vals, minlength=num_cells).astype(np.float32)
+
+    max_z = np.full((num_cells,), cfg.z_min, dtype=np.float32)
+    np.maximum.at(max_z, flat_idx, z)
+
+    non_empty = counts > 0
+    z_span = max(cfg.z_max - cfg.z_min, 1e-6)
+
+    mean_z = np.full((num_cells,), cfg.z_min, dtype=np.float32)
+    mean_z[non_empty] = sum_z[non_empty] / counts[non_empty]
+
+    mean_intensity = np.zeros((num_cells,), dtype=np.float32)
+    mean_intensity[non_empty] = sum_intensity[non_empty] / counts[non_empty]
+
+    max_height = np.clip((max_z - cfg.z_min) / z_span, 0.0, 1.0)
+    mean_height = np.clip((mean_z - cfg.z_min) / z_span, 0.0, 1.0)
+    intensity = np.clip(mean_intensity, 0.0, 1.0)
+    density = np.clip(np.log1p(counts) / np.log1p(64.0), 0.0, 1.0)
+
+    max_height[~non_empty] = 0.0
+    mean_height[~non_empty] = 0.0
+    intensity[~non_empty] = 0.0
+    density[~non_empty] = 0.0
+
+    per_channel = {
+        "max_height": max_height.reshape(h, w),
+        "mean_height": mean_height.reshape(h, w),
+        "intensity": intensity.reshape(h, w),
+        "density": density.reshape(h, w),
+    }
+
+    bev = np.stack(
+        [per_channel.get(name, np.zeros((h, w), dtype=np.float32)) for name in cfg.channels],
+        axis=0,
+    ).astype(np.float32)
+    return bev
+
+    # c = len(cfg.channels)
+    # h, w = cfg.grid_size
+    # return np.zeros((c, h, w), dtype=np.float32)
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
 

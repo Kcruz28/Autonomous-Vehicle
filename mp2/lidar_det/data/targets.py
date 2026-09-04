@@ -223,6 +223,8 @@ def output_grid_to_metric(u: np.ndarray, v: np.ndarray, bev_cfg: BEVConfig) -> T
     res = bev_cfg.output_resolution
     x = bev_cfg.x_min + u * res
     y = bev_cfg.y_min + ((h_out - 1) - v) * res
+    if isinstance(x, torch.Tensor):
+        return x.float(), y.float()
     return x.astype(np.float32), y.astype(np.float32)
 
 
@@ -299,6 +301,47 @@ def encode_targets(
     #        rot[out_count]       = [sin(yaw), cos(yaw)]
     #        cls_targets[out_count] = cls_id
 
+
+    u_f, v_f, valid = metric_to_output_grid(boxes[:, 0], boxes[:, 1], bev_cfg)
+
+    out_count = 0
+    res = bev_cfg.output_resolution
+    for i in range(boxes.shape[0]):
+        if out_count >= max_objs:
+            break
+        if not valid[i]:
+            continue
+
+        cls_id = int(class_ids[i])
+        if cls_id < 0 or cls_id >= num_classes:
+            continue
+
+        u_i = int(u_f[i])
+        v_i = int(v_f[i])
+        if u_i < 0 or u_i >= w_out or v_i < 0 or v_i >= h_out:
+            continue
+
+        l, w, h = boxes[i, 3], boxes[i, 4], boxes[i, 5]
+        obj_w = l / res
+        obj_h = w / res
+        radius = max(
+            target_cfg.min_gaussian_radius,
+            int(gaussian_radius((obj_h, obj_w), target_cfg.gaussian_overlap)),
+        )
+        draw_gaussian(heatmap[cls_id], center=(u_i, v_i), radius=radius)
+
+        inds[out_count] = v_i * w_out + u_i
+        mask[out_count] = 1
+        reg[out_count] = np.array([u_f[i] - u_i, v_f[i] - v_i], dtype=np.float32)
+        height[out_count, 0] = boxes[i, 2]
+        if target_cfg.use_log_dims:
+            dims[out_count] = np.log(np.clip(boxes[i, 3:6], 1e-6, None))
+        else:
+            dims[out_count] = boxes[i, 3:6]
+        yaw = boxes[i, 6]
+        rot[out_count] = np.array([np.sin(yaw), np.cos(yaw)], dtype=np.float32)
+        cls_targets[out_count] = cls_id
+        out_count += 1
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
     return {
@@ -342,10 +385,36 @@ def decode_targets(
     #   6. Recover yaw: np.arctan2(rot[:,0], rot[:,1])
     #   7. Stack into (N,7) and return with class ids and unit scores.
 
-    # placeholders
-    boxes = np.zeros((0, 7), dtype=np.float32)
-    classes = np.zeros((0,), dtype=np.int64)
-    scores = np.zeros((0,), dtype=np.float32)
+    valid_mask = encoded["mask"].astype(bool)
+    if not np.any(valid_mask):
+        return (
+            np.zeros((0, 7), dtype=np.float32),
+            np.zeros((0,), dtype=np.int64),
+            np.zeros((0,), dtype=np.float32),
+        )
+
+    h_out, w_out = bev_cfg.output_grid_size
+    valid_inds = encoded["inds"][valid_mask].astype(np.int64)
+    valid_reg = encoded["reg"][valid_mask].astype(np.float32)
+    valid_height = encoded["height"][valid_mask, 0].astype(np.float32)
+    valid_dims = encoded["dims"][valid_mask].astype(np.float32)
+    valid_rot = encoded["rot"][valid_mask].astype(np.float32)
+    classes = encoded["cls_ids"][valid_mask].astype(np.int64)
+
+    ys = (valid_inds // w_out).astype(np.float32)
+    xs = (valid_inds % w_out).astype(np.float32)
+    u = xs + valid_reg[:, 0]
+    v = ys + valid_reg[:, 1]
+
+    x, y = output_grid_to_metric(u, v, bev_cfg)
+    dims = np.exp(valid_dims) if target_cfg.use_log_dims else valid_dims
+    yaw = np.arctan2(valid_rot[:, 0], valid_rot[:, 1]).astype(np.float32)
+
+    boxes = np.stack(
+        [x, y, valid_height, dims[:, 0], dims[:, 1], dims[:, 2], yaw],
+        axis=1,
+    ).astype(np.float32)
+    scores = np.ones((boxes.shape[0],), dtype=np.float32)
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
     return boxes, classes, scores
@@ -385,8 +454,10 @@ def _nms_heatmap(heatmap: torch.Tensor, kernel: int = 3) -> torch.Tensor:
     #   3. Build a keep mask: pixels where pooled == original.
     #   4. Return heatmap * keep (zeros out non-maxima).
 
-    # placeholder — passes heatmap through unchanged (no suppression)
-    return heatmap
+    pad = (kernel - 1) // 2
+    pooled = F.max_pool2d(heatmap, kernel_size=kernel, stride=1, padding=pad)
+    keep = (pooled == heatmap).to(heatmap.dtype)
+    return heatmap * keep
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -539,16 +610,38 @@ def decode_predictions(
     #   8. Recover yaw: torch.atan2(rot[...,0], rot[...,1])
     #   9. Filter by score_threshold; stack into (N,7) boxes per batch item.
 
-    # placeholders
-    bsz = list(preds.values())[0].shape[0]
-    out = [
-        {
-            "boxes": np.zeros((0, 7), dtype=np.float32),
-            "scores": np.zeros((0,), dtype=np.float32),
-            "classes": np.zeros((0,), dtype=np.int64),
-        }
-        for _ in range(bsz)
-    ]
+    heatmap = torch.sigmoid(preds["heatmap"]).clamp(1e-4, 1.0 - 1e-4)
+    heatmap = _nms_heatmap(heatmap)
+
+    scores, inds, clses, ys, xs = _topk(heatmap, k=topk)
+
+    reg = _transpose_and_gather_feat(preds["reg"], inds)
+    height = _transpose_and_gather_feat(preds["height"], inds).squeeze(-1)
+    dims = _transpose_and_gather_feat(preds["dims"], inds)
+    rot = _transpose_and_gather_feat(preds["rot"], inds)
+
+    xs = xs + reg[..., 0]
+    ys = ys + reg[..., 1]
+
+    x, y = output_grid_to_metric(xs, ys, bev_cfg)
+    if target_cfg.use_log_dims:
+        dims = torch.exp(dims)
+    yaw = torch.atan2(rot[..., 0], rot[..., 1])
+
+    boxes = torch.stack([x, y, height, dims[..., 0], dims[..., 1], dims[..., 2], yaw], dim=-1)
+
+    out = []
+    bsz = boxes.shape[0]
+    for b in range(bsz):
+        keep = scores[b] >= score_threshold
+        out.append(
+            {
+                "boxes": boxes[b][keep].detach().cpu().numpy().astype(np.float32),
+                "scores": scores[b][keep].detach().cpu().numpy().astype(np.float32),
+                "classes": clses[b][keep].detach().cpu().numpy().astype(np.int64),
+            }
+        )
+
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
     return out

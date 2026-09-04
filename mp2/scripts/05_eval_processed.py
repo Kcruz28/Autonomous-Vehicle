@@ -37,7 +37,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--nms-iou", type=float, default=None)
     parser.add_argument("--iou-threshold", type=float, default=None)
     parser.add_argument("--max-samples", type=int, default=-1)
-    parser.add_argument("--device", default="cuda", choices=["cuda", "cpu"])
+    parser.add_argument("--device", default="cuda", choices=["cuda", "mps", "cpu"])
     parser.add_argument("--out-dir", default="outputs/processed_eval")
     return parser.parse_args()
 

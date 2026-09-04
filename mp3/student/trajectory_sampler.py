@@ -94,20 +94,28 @@ class QuinticPolynomial:
             QuinticPolynomial with fitted coefficients.
         """
         # ======= STUDENT TODO START (edit only inside this block) =======
-        # TODO(student): implement QuinticPolynomial.fit
-        #
-        # Steps:
-        #   1. Unpack start into (p0, v0, a0_start) and end into (p1, v1, a1_end).
-        #   2. Set a0 = p0, a1 = v0, a2 = a0_start / 2 directly.
-        #   3. Build the 3×3 matrix M whose rows correspond to the p(T), p'(T),
-        #      and p''(T) equations for the unknowns [a3, a4, a5].
-        #   4. Build the right-hand side vector r by subtracting the known a0, a1,
-        #      a2 contributions from the terminal conditions p1, v1, a1_end.
-        #   5. Solve M · [a3, a4, a5]ᵀ = r with a linear solver.
-        #   6. Return QuinticPolynomial with coefficients [a0, a1, a2, a3, a4, a5].
-
-        # placeholder — returns a zero polynomial (trajectory stays at start)
-        return QuinticPolynomial(np.zeros(6))
+        p0, v0, a0_start = start
+        p1, v1, a1_end = end
+        T = horizon_s
+        
+        a0 = p0
+        a1 = v0
+        a2 = a0_start / 2.0
+        
+        M = np.array([
+            [T**3, T**4, T**5],
+            [3*T**2, 4*T**3, 5*T**4],
+            [6*T, 12*T**2, 20*T**3]
+        ])
+        
+        r = np.array([
+            p1 - (a0 + a1*T + a2*T**2),
+            v1 - (a1 + 2*a2*T),
+            a1_end - 2*a2
+        ])
+        
+        a3, a4, a5 = np.linalg.solve(M, r)
+        return QuinticPolynomial(np.array([a0, a1, a2, a3, a4, a5]))
         # ======= STUDENT TODO END (do not change code outside this block) =======
 
     def evaluate(self, t: np.ndarray, order: int = 0) -> np.ndarray:
@@ -127,15 +135,18 @@ class QuinticPolynomial:
             Values of shape (N,).
         """
         # ======= STUDENT TODO START (edit only inside this block) =======
-        # TODO(student): implement QuinticPolynomial.evaluate
-        #
-        # Steps:
-        #   1. Extract coefficients from self.coeffs.
-        #   2. Return the polynomial (order=0) or the appropriate derivative
-        #      (order=1, 2, or 3) evaluated at all time samples t.
-
-        # placeholder — returns zeros
-        return np.zeros_like(np.asarray(t, dtype=float))
+        a0, a1, a2, a3, a4, a5 = self.coeffs
+        t_arr = np.asarray(t, dtype=float)
+        
+        if order == 0:
+            return a0 + a1*t_arr + a2*t_arr**2 + a3*t_arr**3 + a4*t_arr**4 + a5*t_arr**5
+        elif order == 1:
+            return a1 + 2*a2*t_arr + 3*a3*t_arr**2 + 4*a4*t_arr**3 + 5*a5*t_arr**4
+        elif order == 2:
+            return 2*a2 + 6*a3*t_arr + 12*a4*t_arr**2 + 20*a5*t_arr**3
+        elif order == 3:
+            return 6*a3 + 24*a4*t_arr + 60*a5*t_arr**2
+        return np.zeros_like(t_arr)
         # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -188,20 +199,25 @@ class QuarticPolynomial:
             QuarticPolynomial with fitted coefficients.
         """
         # ======= STUDENT TODO START (edit only inside this block) =======
-        # TODO(student): implement QuarticPolynomial.fit
-        #
-        # Steps:
-        #   1. Unpack start into (p0, v0, a0_start).
-        #   2. Set a0 = p0, a1 = v0, a2 = a0_start / 2 directly.
-        #   3. Build the 2×2 matrix M for the unknowns [a3, a4] from the
-        #      terminal p'(T) and p''(T) equations.
-        #   4. Build the right-hand side r by subtracting known contributions
-        #      from end_speed and end_accel.
-        #   5. Solve M · [a3, a4]ᵀ = r with a linear solver.
-        #   6. Return QuarticPolynomial with coefficients [a0, a1, a2, a3, a4].
-
-        # placeholder — returns a zero polynomial
-        return QuarticPolynomial(np.zeros(5))
+        p0, v0, a0_start = start
+        T = horizon_s
+        
+        a0 = p0
+        a1 = v0
+        a2 = a0_start / 2.0
+        
+        M = np.array([
+            [3*T**2, 4*T**3],
+            [6*T, 12*T**2]
+        ])
+        
+        r = np.array([
+            end_speed - (a1 + 2*a2*T),
+            end_accel - 2*a2
+        ])
+        
+        a3, a4 = np.linalg.solve(M, r)
+        return QuarticPolynomial(np.array([a0, a1, a2, a3, a4]))
         # ======= STUDENT TODO END (do not change code outside this block) =======
 
     def evaluate(self, t: np.ndarray, order: int = 0) -> np.ndarray:
@@ -221,15 +237,18 @@ class QuarticPolynomial:
             Values of shape (N,).
         """
         # ======= STUDENT TODO START (edit only inside this block) =======
-        # TODO(student): implement QuarticPolynomial.evaluate
-        #
-        # Steps:
-        #   1. Extract coefficients from self.coeffs.
-        #   2. Return the polynomial (order=0) or the appropriate derivative
-        #      (order=1, 2, or 3) evaluated at all time samples t.
-
-        # placeholder — returns zeros
-        return np.zeros_like(np.asarray(t, dtype=float))
+        a0, a1, a2, a3, a4 = self.coeffs
+        t_arr = np.asarray(t, dtype=float)
+        
+        if order == 0:
+            return a0 + a1*t_arr + a2*t_arr**2 + a3*t_arr**3 + a4*t_arr**4
+        elif order == 1:
+            return a1 + 2*a2*t_arr + 3*a3*t_arr**2 + 4*a4*t_arr**3
+        elif order == 2:
+            return 2*a2 + 6*a3*t_arr + 12*a4*t_arr**2
+        elif order == 3:
+            return 6*a3 + 24*a4*t_arr
+        return np.zeros_like(t_arr)
         # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -305,23 +324,76 @@ def sample_trajectories(
     target_offsets = reference_path.lane_offsets
 
     # ======= STUDENT TODO START (edit only inside this block) =======
-    # TODO(student): implement sample_trajectories
+    # Step 2
+    s0_arr, d0_arr = project_to_frenet(reference_path, ego_xy)
+    s0 = float(s0_arr[0])
+    d0 = float(d0_arr[0])
 
-    # placeholder — returns an empty list (planner receives no candidates)
-    return [TrajectorySample(
-        times=times,
-        s=np.zeros_like(times),
-        d=np.zeros_like(times),
-        x=np.zeros_like(times),
-        y=np.zeros_like(times),
-        yaw=np.zeros_like(times),
-        speed=np.zeros_like(times),
-        accel=np.zeros_like(times),
-        curvature=np.zeros_like(times),
-        s_jerk=np.zeros_like(times),
-        d_jerk=np.zeros_like(times),
-        target_offset=float(target_offsets[0]),
-        target_speed=float(target_speeds[0]),
-        target_accel=float(target_accels[0])
-    )]
+    # Step 3
+    _, center_heading_arr = frenet_to_cartesian(
+        reference_path, np.array([s0]), np.array([0.0])
+    )
+    ref_heading = float(center_heading_arr[0])
+
+    heading_error = ego_yaw - ref_heading
+    s_dot0 = ego_speed * np.cos(heading_error)
+    d_dot0 = ego_speed * np.sin(heading_error)
+
+    dt = horizon_s / max(num_samples - 1, 1)
+    trajectories = []
+
+    # Step 6
+    for d_target in target_offsets:
+        lat_poly = QuinticPolynomial.fit(
+            start=(d0, d_dot0, 0.0),
+            end=(float(d_target), 0.0, 0.0),
+            horizon_s=horizon_s,
+        )
+        d = lat_poly.evaluate(times, order=0)
+        d_dot = lat_poly.evaluate(times, order=1)
+        d_jerk = lat_poly.evaluate(times, order=3)
+
+        for v_target in target_speeds:
+            for a_target in target_accels:
+                lon_poly = QuarticPolynomial.fit(
+                    start=(s0, s_dot0, 0.0),
+                    end_speed=float(v_target),
+                    end_accel=float(a_target),
+                    horizon_s=horizon_s,
+                )
+                s = lon_poly.evaluate(times, order=0)
+                s_dot = np.maximum(lon_poly.evaluate(times, order=1), 0.0)
+                s_jerk = lon_poly.evaluate(times, order=3)
+
+                xy, center_heading = frenet_to_cartesian(reference_path, s, d)
+                yaw = center_heading + np.arctan2(d_dot, np.maximum(s_dot, 1e-3))
+
+                dx = np.gradient(xy[:, 0], dt)
+                dy = np.gradient(xy[:, 1], dt)
+                speed = np.hypot(dx, dy)
+                accel = np.gradient(speed, dt)
+
+                yaw_unwrapped = np.unwrap(yaw)
+                yaw_rate = np.gradient(yaw_unwrapped, dt)
+                curvature = yaw_rate / np.maximum(speed, 1e-3)
+
+                sample = TrajectorySample(
+                    times=times,
+                    s=s,
+                    d=d,
+                    x=xy[:, 0],
+                    y=xy[:, 1],
+                    yaw=yaw,
+                    speed=speed,
+                    accel=accel,
+                    curvature=curvature,
+                    s_jerk=s_jerk,
+                    d_jerk=d_jerk,
+                    target_offset=float(d_target),
+                    target_speed=float(v_target),
+                    target_accel=float(a_target),
+                )
+                trajectories.append(sample)
+
+    return trajectories
     # ======= STUDENT TODO END (do not change code outside this block) =======

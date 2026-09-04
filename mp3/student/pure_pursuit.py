@@ -65,16 +65,13 @@ class PurePursuitController:
             lookahead_speed: float speed (m/s) at that waypoint.
         """
         # ======= STUDENT TODO START (edit only inside this block) =======
-        # TODO(student): implement find_lookahead_point
-        #
-        # Steps:
-        #   1. Compute Euclidean distances from ego_xy to every row of path_xy.
-        #   2. Find all indices where the distance is at least lookahead_dist.
-        #   3. Select the first such index; if none exists, use the last waypoint.
-        #   4. Return the waypoint position and speed at that index.
-
-        # placeholder -- always returns the last waypoint
-        return path_xy[-1], float(path_speeds[-1])
+        distances = np.linalg.norm(path_xy - ego_xy, axis=1)
+        valid_indices = np.where(distances >= self.cfg.lookahead_dist)[0]
+        if len(valid_indices) > 0:
+            idx = valid_indices[0]
+        else:
+            idx = -1
+        return path_xy[idx], float(path_speeds[idx])
         # ======= STUDENT TODO END (do not change code outside this block) =======
 
     def compute_steering(
@@ -100,18 +97,17 @@ class PurePursuitController:
             Steering curvature (1/m); positive = turn left.
         """
         # ======= STUDENT TODO START (edit only inside this block) =======
-        # TODO(student): implement compute_steering
-        #
-        # Steps:
-        #   1. Compute the displacement vector from ego_xy to lookahead_xy.
-        #   2. Rotate that vector into the ego's local frame using ego_yaw
-        #      (so that straight ahead becomes the positive x-axis locally).
-        #   3. Compute the lateral angle alpha using atan2 of the local y over x.
-        #   4. Apply the Pure Pursuit formula: kappa = 2 * sin(alpha) / lookahead_dist.
-        #   5. Clamp kappa to [-max_curvature, +max_curvature] and return it.
-
-        # placeholder -- zero steering (vehicle drives straight)
-        return 0.0
+        dx = lookahead_xy[0] - ego_xy[0]
+        dy = lookahead_xy[1] - ego_xy[1]
+        
+        dx_loc = dx * np.cos(-ego_yaw) - dy * np.sin(-ego_yaw)
+        dy_loc = dx * np.sin(-ego_yaw) + dy * np.cos(-ego_yaw)
+        
+        alpha = np.arctan2(dy_loc, dx_loc)
+        kappa = 2 * np.sin(alpha) / self.cfg.lookahead_dist
+        kappa = np.clip(kappa, -self.cfg.max_curvature, self.cfg.max_curvature)
+        
+        return float(kappa)
         # ======= STUDENT TODO END (do not change code outside this block) =======
 
     def compute_acceleration(
@@ -133,13 +129,8 @@ class PurePursuitController:
             Acceleration command (m/s²); positive = speed up, negative = brake.
         """
         # ======= STUDENT TODO START (edit only inside this block) =======
-        # TODO(student): implement compute_acceleration
-        #
-        # Steps:
-        #   1. Compute the speed error as (target_speed - current_speed).
-        #   2. Scale by speed_gain to get a raw acceleration command.
-        #   3. Clamp to [min_accel, max_accel] and return.
-
-        # placeholder -- zero acceleration (vehicle coasts to a stop)
-        return 0.0
+        error = target_speed - current_speed
+        raw_accel = self.cfg.speed_gain * error
+        accel = np.clip(raw_accel, self.cfg.min_accel, self.cfg.max_accel)
+        return float(accel)
         # ======= STUDENT TODO END (do not change code outside this block) =======

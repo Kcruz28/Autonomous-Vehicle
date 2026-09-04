@@ -43,7 +43,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--topk", type=int, default=None)
     parser.add_argument("--nms-iou", type=float, default=None)
     parser.add_argument("--max-debug-frames", type=int, default=10)
-    parser.add_argument("--device", default="cuda", choices=["cuda", "cpu"])
+    parser.add_argument("--device", default="cuda", choices=["cuda", "mps", "cpu"])
     parser.add_argument("--out-dir", default="outputs/processed_viz")
     return parser.parse_args()
 

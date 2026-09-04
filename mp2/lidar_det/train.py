@@ -18,6 +18,8 @@ def seed_everything(seed: int) -> None:
 def resolve_device(device_cfg: str) -> torch.device:
     if device_cfg == "cuda" and torch.cuda.is_available():
         return torch.device("cuda")
+    if device_cfg == "mps" and torch.backends.mps.is_available():
+        return torch.device("mps")
     return torch.device("cpu")
 
 __all__ = [

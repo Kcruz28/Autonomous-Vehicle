@@ -86,15 +86,8 @@ def collision_cost(
         1.0 if any overlap is detected, 0.0 otherwise.
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
-    # TODO(student): implement collision_cost
-    #
-    # Steps:
-    #   1. Call geometric_collision_mask with the trajectory, predictions,
-    #      ego_size, and ego_id to get a boolean mask over timesteps.
-    #   2. Return 1.0 if any element of the mask is True, else 0.0.
-
-    # placeholder — always reports no collision (unsafe — implement this first!)
-    return 0.0
+    mask = geometric_collision_mask(trajectory, predictions, ego_size, ego_id)
+    return 1.0 if np.any(mask) else 0.0
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -120,15 +113,11 @@ def goal_cost(
         Non-negative remaining distance to the local goal (m).
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
-    # TODO(student): implement goal_cost
-    #
-    # Steps:
-    #   1. Read the start and end arc-length values from trajectory.s.
-    #   2. Clip reference_path.goal_s to at most 35 m ahead of the start.
-    #   3. Return the non-negative shortfall between the clipped goal and the end.
-
-    # placeholder — zero cost (planner receives no incentive to make progress)
-    return 0.0
+    start_s = trajectory.s[0]
+    end_s = trajectory.s[-1]
+    clipped_goal = min(reference_path.goal_s, start_s + 35.0)
+    shortfall = max(0.0, clipped_goal - end_s)
+    return float(shortfall)
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -149,15 +138,9 @@ def jerk_cost(trajectory: TrajectorySample) -> float:
         Mean squared jerk scalar (m²/s⁶).
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
-    # TODO(student): implement jerk_cost
-    #
-    # Steps:
-    #   1. Square both trajectory.s_jerk and trajectory.d_jerk element-wise.
-    #   2. Sum the squared arrays and take the mean across all timesteps.
-    #   3. Return the result as a float.
-
-    # placeholder — zero jerk cost
-    return 0.0
+    s_jerk_sq = np.square(trajectory.s_jerk)
+    d_jerk_sq = np.square(trajectory.d_jerk)
+    return float(np.mean(s_jerk_sq + d_jerk_sq))
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -180,16 +163,10 @@ def feasibility_cost(trajectory: TrajectorySample) -> float:
         Non-negative feasibility penalty scalar.
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
-    # TODO(student): implement feasibility_cost
-    #
-    # Steps:
-    #   1. For each limit (speed > 25 m/s, |accel| > 6 m/s², |curvature| > 0.25 m⁻¹),
-    #      compute the excess over the limit (clamp negatives to zero).
-    #   2. Square each excess and take the mean over all timesteps.
-    #   3. Return the sum of all three mean-squared penalties.
-
-    # placeholder — zero feasibility cost
-    return 0.0
+    speed_excess = np.maximum(0.0, trajectory.speed - 25.0)
+    accel_excess = np.maximum(0.0, np.abs(trajectory.accel) - 6.0)
+    curv_excess = np.maximum(0.0, np.abs(trajectory.curvature) - 0.25)
+    return float(np.mean(np.square(speed_excess)) + np.mean(np.square(accel_excess)) + np.mean(np.square(curv_excess)))
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -215,15 +192,9 @@ def centerline_cost(
         Non-negative centerline deviation scalar (m²).
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
-    # TODO(student): implement centerline_cost
-    #
-    # Steps:
-    #   1. Compute the mean of trajectory.d squared over all timesteps.
-    #   2. Add 0.5 times trajectory.target_offset squared as a terminal penalty.
-    #   3. Return the sum as a float.
-
-    # placeholder — zero centerline cost
-    return 0.0
+    d_sq_mean = np.mean(np.square(trajectory.d))
+    terminal_penalty = 0.5 * (trajectory.target_offset ** 2)
+    return float(d_sq_mean + terminal_penalty)
     # ======= STUDENT TODO END (do not change code outside this block) =======
 
 
@@ -260,19 +231,33 @@ def evaluate(
                Lower is better.
     """
     # ======= STUDENT TODO START (edit only inside this block) =======
-    # TODO(student): implement evaluate
-    #
-    # Steps:
-    #   1. Default weights to CostConfig() if none are provided.
-    #   2. Extract ego_size (length, width) and ego_id from state:
-    #      find the SDC index via object_metadata.is_sdc, then read length and
-    #      width from sim_trajectory at the current timestep, and the id from
-    #      object_metadata.ids.
-    #   3. For each trajectory, call all six cost functions and multiply each
-    #      result by its corresponding weight from the CostConfig.
-    #   4. Sum the six weighted terms to get the total cost for that trajectory.
-    #   5. Return a NumPy array of shape (N,) with one total cost per candidate.
+    if weights is None:
+        weights = CostConfig()
 
-    # placeholder
-    return np.zeros(len(trajectories), dtype=float)
+    sdc_mask = np.asarray(state.object_metadata.is_sdc).astype(bool)
+    ego_idx = int(np.flatnonzero(sdc_mask)[0])
+    timestep = int(state.timestep)
+    
+    length = float(state.sim_trajectory.length[ego_idx, timestep])
+    width = float(state.sim_trajectory.width[ego_idx, timestep])
+    ego_size = (length, width)
+    ego_id = int(state.object_metadata.ids[ego_idx])
+
+    costs = np.zeros(len(trajectories), dtype=float)
+    for i, traj in enumerate(trajectories):
+        c_col = collision_cost(traj, predictions, ego_size, ego_id)
+        c_goal = goal_cost(traj, reference_path)
+        c_jerk = jerk_cost(traj)
+        c_feas = feasibility_cost(traj)
+        c_cent = centerline_cost(traj, reference_path)
+        
+        costs[i] = (
+            weights.w_collision * c_col +
+            weights.w_goal * c_goal +
+            weights.w_jerk * c_jerk +
+            weights.w_feasibility * c_feas +
+            weights.w_centerline * c_cent
+        )
+
+    return costs
     # ======= STUDENT TODO END (do not change code outside this block) =======
